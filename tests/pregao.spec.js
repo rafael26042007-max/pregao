@@ -637,7 +637,8 @@ test("novidades: versão de correção aparece com o rótulo correções", async
   await page.goto("/index.html");
   await expect(page.locator("#news-overlay")).toBeVisible();
   await expect(page.locator(".nv-badge", { hasText: "3.0.100" })).toHaveText("versão 3.0.100 · correções");
-  await expect(page.locator(".nv-badge", { hasText: "versão 4.0" })).toHaveText("versão 4.0"); // importante: sem rótulo
+  await expect(page.locator(".nv-badge", { hasText: /^versão 4\.0$/ })).toHaveCount(1);      // importante: sem rótulo
+  await expect(page.locator(".nv-badge", { hasText: "4.0.100" })).toHaveText("versão 4.0.100 · correções");
 });
 
 // [NOVO] Banco de dados SQLite (js/banco.js)
@@ -742,4 +743,35 @@ test("banco: Apagar meus dados também apaga o banco de preços", async ({ page 
   await page.waitForTimeout(1500);                               // apaga e recarrega
   const dbs = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(dbs).not.toContain("pregao-banco");
+});
+
+// [NOVO] js/vendor/qrcode.js: tabela de posições de alinhamento trocada por uma conta
+test("QR (gerar): a conta das posições dá o mesmo que a tabela da norma, nas 40 versões", async () => {
+  const fs = require("fs");
+  const src = fs.readFileSync("js/vendor/qrcode.js", "utf8");
+  const fonte = src.match(/var patternPosition = (function\(typeNumber\) \{[\s\S]*?\n    \});/)[1];
+  const patternPosition = eval("(" + fonte + ")");
+  const tabela = JSON.parse(fs.readFileSync("tests/qr-tabela-original.json", "utf8"));
+  for (let v = 1; v <= 40; v++) expect(patternPosition(v), `versão ${v}`).toEqual(tabela[v - 1]);
+});
+
+test("QR (gerar): códigos feitos com a conta são lidos de verdade (versões 2 a 40)", async ({ page }) => {
+  await setup(page);
+  await page.goto("/index.html");
+  const lidos = await page.evaluate(async () => {
+    const qrcode = await loadQrLib();
+    const jsQR = await loadJsQr();
+    const out = {};
+    for (const v of [2, 7, 14, 21, 32, 40]) {           // 32 = a exceção da norma; 40 = a maior
+      const texto = `PREGAO-VERSAO-${v}-` + "x".repeat(v * 3);   // sem acento, como os links do app
+      const qr = qrcode(v, "L"); qr.addData(texto); qr.make();
+      const n = qr.getModuleCount(), cel = 5, borda = 4 * cel, lado = n * cel + 2 * borda;
+      const c = document.createElement("canvas"); c.width = c.height = lado;
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, lado, lado); ctx.fillStyle = "#000";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) ctx.fillRect(borda + x * cel, borda + y * cel, cel, cel);
+      out[v] = jsQR(ctx.getImageData(0, 0, lado, lado).data, lado, lado)?.data === texto;
+    }
+    return out;
+  });
+  expect(lidos).toEqual({ 2: true, 7: true, 14: true, 21: true, 32: true, 40: true });
 });

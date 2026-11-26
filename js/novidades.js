@@ -25,6 +25,13 @@
 /* ---------- 1. Histórico (o primeiro é a versão atual) ---------- */
 const CHANGELOG = [
   {
+    version: "4.0.100",
+    date: "2026-11-26",
+    items: [
+      ["🔧", "Ajuste interno no gerador de QR code (o de instalar o app e o de passar para outro aparelho). Nada muda no uso: os códigos foram testados em todos os tamanhos."],
+    ],
+  },
+  {
     version: "4.0",
     date: "2026-11-18",
     items: [

@@ -6,6 +6,9 @@
 //
 // URL: http://www.d-project.com/
 //
+// [Pregão] Modificado: tabela de posições de alinhamento trocada por uma conta
+// (procure por "ALTERADO no Pregão"). Ao atualizar a biblioteca, refaça a troca.
+//
 // Licensed under the MIT license:
 //  http://www.opensource.org/licenses/mit-license.php
 //
@@ -860,48 +863,22 @@ var qrcode = function() {
 
   var QRUtil = function() {
 
-    var PATTERN_POSITION_TABLE = [
-      [],
-      [6, 18],
-      [6, 22],
-      [6, 26],
-      [6, 30],
-      [6, 34],
-      [6, 22, 38],
-      [6, 24, 42],
-      [6, 26, 46],
-      [6, 28, 50],
-      [6, 30, 54],
-      [6, 32, 58],
-      [6, 34, 62],
-      [6, 26, 46, 66],
-      [6, 26, 48, 70],
-      [6, 26, 50, 74],
-      [6, 30, 54, 78],
-      [6, 30, 56, 82],
-      [6, 30, 58, 86],
-      [6, 34, 62, 90],
-      [6, 28, 50, 72, 94],
-      [6, 26, 50, 74, 98],
-      [6, 30, 54, 78, 102],
-      [6, 28, 54, 80, 106],
-      [6, 32, 58, 84, 110],
-      [6, 30, 58, 86, 114],
-      [6, 34, 62, 90, 118],
-      [6, 26, 50, 74, 98, 122],
-      [6, 30, 54, 78, 102, 126],
-      [6, 26, 52, 78, 104, 130],
-      [6, 30, 56, 82, 108, 134],
-      [6, 34, 60, 86, 112, 138],
-      [6, 30, 58, 86, 114, 142],
-      [6, 34, 62, 90, 118, 146],
-      [6, 30, 54, 78, 102, 126, 150],
-      [6, 24, 50, 76, 102, 128, 154],
-      [6, 28, 54, 80, 106, 132, 158],
-      [6, 32, 58, 84, 110, 136, 162],
-      [6, 26, 54, 82, 110, 138, 166],
-      [6, 30, 58, 86, 114, 142, 170]
-    ];
+    // [ALTERADO no Pregão] A tabela PATTERN_POSITION_TABLE (40 linhas copiadas da norma
+    // ISO/IEC 18004) virou uma conta. Ela diz onde ficam os quadradinhos de alinhamento
+    // em cada versão (1 a 40) do QR code. A tabela original está em
+    // tests/qr-tabela-original.json, e um teste confere que a conta dá o mesmo nas 40 versões.
+    var patternPosition = function(typeNumber) {
+      if (typeNumber === 1) return [];                      // versão 1 não tem alinhamento
+      var quantos = Math.floor(typeNumber / 7) + 2;         // 2 a 7 posições, mais uma a cada 7 versões
+      var tamanho = 17 + 4 * typeNumber;                    // lado do QR em quadradinhos
+      // distância entre as posições: sempre par. A versão 32 é a única exceção da norma
+      // (a conta daria 28, a norma usa 26).
+      var passo = typeNumber === 32 ? 26
+        : Math.floor((typeNumber * 4 + quantos * 2 + 1) / (quantos * 2 - 2)) * 2;
+      var pos = [6];                                        // a primeira é sempre a coluna 6
+      for (var p = tamanho - 7; pos.length < quantos; p -= passo) pos.splice(1, 0, p); // as outras, de trás para a frente
+      return pos;
+    };
     var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
     var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
     var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
@@ -934,7 +911,7 @@ var qrcode = function() {
     };
 
     _this.getPatternPosition = function(typeNumber) {
-      return PATTERN_POSITION_TABLE[typeNumber - 1];
+      return patternPosition(typeNumber);                   // [ALTERADO no Pregão] era PATTERN_POSITION_TABLE[typeNumber - 1]
     };
 
     _this.getMaskFunction = function(maskPattern) {

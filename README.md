@@ -254,7 +254,7 @@ js/carteira.js        → minha carteira e resumo
 js/lista.js           → filtrar, ordenar e arrastar
 js/noticias.js        → indicadores e notícias do painel
 js/tema-pwa.js        → tema claro/escuro, baixar/instalar o app e modo aplicativo
-js/vendor/qrcode.js   → biblioteca de QR code (qrcode-generator, MIT)
+js/vendor/qrcode.js   → biblioteca de QR code (qrcode-generator, MIT). MODIFICADA no Pregão: procure "ALTERADO no Pregão" e refaça a troca ao atualizar
 js/configuracoes.js   → janela de configurações com abas
 js/boas-vindas.js     → guia de primeiros passos e modo demonstração
 js/novidades.js       → histórico de versões (CHANGELOG) e janela "O que há de novo"
@@ -328,6 +328,7 @@ Pra criar um recurso novo, basta um arquivo em `js/` que use esses ganchos, mais
 
 | Versão | O que entrou |
 |---|---|
+| **4.0.100** | Correção/manutenção: no gerador de QR (`js/vendor/qrcode.js`), a tabela de posições de alinhamento virou uma conta (com a exceção da versão 32), testada contra a norma nas 40 versões |
 | **4.0** | Banco de dados SQLite no aparelho: histórico de preços (30 dias), mínima/máxima de 7 dias no painel, baixar .sqlite |
 | **3.0.100** | Correções: cada aparelho reconhece o próprio QR code/link · aba Chaves de API também traz dados por QR code |
 | **3.0** | QR code para passar tudo para outro aparelho (nos dois sentidos), pulando a configuração |
