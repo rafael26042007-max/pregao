@@ -16,6 +16,7 @@
  *   storage   outras chaves do localStorage { "pregao.x": valor }
  *   wsFails   o WebSocket sempre recusa (simula ao vivo caído)
  *   brapiConcurrency429  responde 429 se a brapi receber 2 pedidos ao mesmo tempo
+ *   fxFails       → a Frankfurter v2 não responde
  *   evilLinks notícias/perfil devolvem links "javascript:"
  */
 async function setup(page, o = {}) {
@@ -75,12 +76,39 @@ async function setup(page, o = {}) {
         return ok({ results: [{ symbol: t, shortName: t, longName: `${t} S.A.`, regularMarketPrice: p, regularMarketPreviousClose: p * 0.99, regularMarketOpen: p, regularMarketDayHigh: p * 1.01, regularMarketDayLow: p * 0.98, regularMarketTime: new Date().toISOString(), historicalDataPrice: hist }] });
       }
 
+      // [NOVO] Frankfurter v2 (moedas de outros países, js/moedas.js). Preços em reais por 1 unidade.
+      if (host === "api.frankfurter.dev" && path.startsWith("/v2/")) {
+        if (o.fxFails) throw new TypeError("Failed to fetch");
+        const BRL = { USD: 5.59, EUR: 6.07, GBP: 7.28, JPY: 0.0348, ARS: 0.00345, CNY: 0.77, CHF: 6.9, CAD: 4.0, XAU: 22000 };
+        (window.__calls.fx ||= []).push(path + url.search);
+        if (path === "/v2/currencies") return ok([
+          ...Object.keys(BRL).map((c) => ({ iso_code: c, name: { USD: "US Dollar", EUR: "Euro", GBP: "British Pound", JPY: "Japanese Yen", ARS: "Argentine Peso", CNY: "Chinese Renminbi Yuan", CHF: "Swiss Franc", CAD: "Canadian Dollar", XAU: "Gold" }[c], type: c === "XAU" ? "metal" : "currency" })),
+          { iso_code: "BRL", name: "Brazilian Real", type: "currency" }, { iso_code: "BTC", name: "Bitcoin", type: "crypto" },
+        ]);
+        if (path === "/v2/rates") {
+          const q = url.searchParams, base = q.get("base"), quotes = q.get("quotes"), from = q.get("from");
+          const hoje = new Date(), dias = from ? Math.round((hoje - new Date(from)) / 864e5) : 0;
+          const rows = [];
+          for (let i = dias; i >= 0; i--) {
+            const date = new Date(hoje - i * 864e5).toISOString().slice(0, 10), f = 1 + 0.002 * (dias - i); // sobe 0,2% por dia
+            if (base === "BRL") for (const c of (quotes ? quotes.split(",") : Object.keys(BRL))) { if (BRL[c]) rows.push({ date, base, quote: c, rate: 1 / (BRL[c] * f) }); }
+            else if (BRL[base] && quotes === "BRL") rows.push({ date, base, quote: "BRL", rate: BRL[base] * f });
+          }
+          return rows.length ? ok(rows) : fail(422);
+        }
+        return fail(404);
+      }
       if (host.includes("er-api") || host.includes("frankfurter")) return ok({ rates: { USD: 1, BRL: 5.0, EUR: 0.9, GBP: 0.8, JPY: 150 }, time_last_update_utc: new Date().toUTCString(), date: "2026-11-13" });
       if (host.includes("binance")) return ok({ openPrice: "89000", highPrice: "91000", lowPrice: "88000", lastPrice: "90000", volume: "1000" });
       if (host === "docs.google.com") {                       // [NOVO] Google Forms do feedback
         if (o.feedbackOffline) throw new TypeError("Failed to fetch");
         (window.__calls.feedback ||= []).push(Object.fromEntries(new URLSearchParams(init.body)));
         return { ok: false, status: 0, type: "opaque" };     // no-cors: resposta "opaca"
+      }
+      if (host.includes("twelvedata") && path === "/quote") {               // [NOVO] cotação de câmbio
+        const sym = url.searchParams.get("symbol");
+        return sym === "EUR/BRL" ? ok({ symbol: sym, close: "6.1000", previous_close: "6.0000", open: "6.0100", high: "6.1200", low: "5.9900", timestamp: Math.floor(Date.now() / 1000) })
+          : ok({ status: "error", code: 404, message: "symbol not found" });
       }
       if (host.includes("twelvedata")) return ok({ status: "ok", daily_usage: 1, plan_daily_limit: 800, meta: { exchange_timezone: "America/New_York" }, values: [] });
       return fail(404);

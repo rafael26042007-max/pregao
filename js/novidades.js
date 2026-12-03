@@ -25,6 +25,15 @@
 /* ---------- 1. Histórico (o primeiro é a versão atual) ---------- */
 const CHANGELOG = [
   {
+    version: "5.0",
+    date: "2026-12-02",
+    items: [
+      ["🌎", "Moedas de outros países: pesquise euro, iene, libra, peso argentino, ouro… e adicione à sua lista como uma ação. São cerca de 160 moedas e 4 metais."],
+      ["🏦", "Cotação oficial de bancos centrais, de graça e sem chave, com gráficos de 1 e 3 meses. Com a chave da Twelve Data, os pares principais atualizam a cada 5 minutos."],
+      ["🔁", "No painel de cada moeda, veja outras moedas ao lado. E um filtro novo: Moedas."],
+    ],
+  },
+  {
     version: "4.0.100",
     date: "2026-11-26",
     items: [

@@ -139,18 +139,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Qual fonte usar para cada símbolo
 function providerOf(symbol) {
+  if (/^FX:/.test(symbol)) return "fx";               // [NOVO] moeda de outro país, ex.: FX:EUR (js/moedas.js)
   if (symbol.includes(":")) return "crypto";          // ex.: BINANCE:BTCUSDT
   if (/\.SA$/i.test(symbol)) return "b3";             // ex.: PETR4.SA
   return "us";                                         // ex.: AAPL
 }
 function displaySymbol(symbol) {
   const p = providerOf(symbol);
+  if (p === "fx") return `${symbol.slice(3)}/${targetCurrency(symbol)}`; // [NOVO] EUR/BRL, EUR/USD…
   if (p === "crypto") return symbol.split(":")[1].replace(/USDT$/, "/USDT");
   if (p === "b3") return symbol.replace(/\.SA$/i, "");
   return symbol;
 }
 function currencyOf(symbol) {
-  return providerOf(symbol) === "b3" ? "BRL" : "USD";
+  const p = providerOf(symbol);
+  return p === "b3" || p === "fx" ? "BRL" : "USD";   // [ALTERADO] moedas: quanto vale 1 unidade, em reais
 }
 
 // [NOVO] Moeda em que o valor vai ser MOSTRADO (a escolhida ou a original)
@@ -175,7 +178,8 @@ function fmtPrice(v, symbol) {
   const currency = targetCurrency(symbol);
   // Moedas sem centavos (ex.: iene) usam 0 casas; as outras, 2
   const base = new Intl.NumberFormat("pt-BR", { style: "currency", currency }).resolvedOptions().minimumFractionDigits;
-  const digits = v < 1 ? 6 : v < 10 ? Math.max(base, 3) : base;
+  const digits = providerOf(symbol) === "fx" ? (v < 1 ? 6 : 4)   // [NOVO] câmbio: 4 casas, como no Google (5,5899)
+    : v < 1 ? 6 : v < 10 ? Math.max(base, 3) : base;
   return new Intl.NumberFormat("pt-BR", {
     style: "currency", currency,
     minimumFractionDigits: base, maximumFractionDigits: digits,
@@ -564,8 +568,9 @@ async function runTdQueue() {
   tdBusy = true;
   const { params, resolve, reject } = tdQueue.shift();
   try {
-    const qs = new URLSearchParams({ ...params, apikey: state.config.twelveKey });
-    const res = await fetch(`${TWELVE}/time_series?${qs}`);
+    const { __ep = "time_series", ...rest } = params;   // [ALTERADO] __ep: "quote" para cotação (js/moedas.js)
+    const qs = new URLSearchParams({ ...rest, apikey: state.config.twelveKey });
+    const res = await fetch(`${TWELVE}/${__ep}?${qs}`);
     const j = await res.json();
     if (j.status === "error") throw new Error(j.code === 429 ? "RATE_LIMIT" : j.code === 401 ? "BAD_KEY" : "TD_ERROR");
     resolve(j);
@@ -574,6 +579,7 @@ async function runTdQueue() {
 }
 
 function tdSymbol(symbol) {
+  if (providerOf(symbol) === "fx") return `${symbol.slice(3)}/BRL`; // [NOVO] ex.: EUR/BRL
   return providerOf(symbol) === "crypto"
     ? symbol.split(":")[1].replace(/USDT$/, "") + "/USD"
     : symbol;
@@ -603,6 +609,8 @@ async function loadHistory(symbol, range, priority = false) {
         .filter((x) => x.close != null)
         .map((x) => ({ t: x.date * 1000, p: x.close }))
         .sort((a, b) => a.t - b.t);
+    } else if (p === "fx") {
+      pts = await fxHistory(symbol, range, priority);  // [NOVO] js/moedas.js (Frankfurter / Twelve Data)
     } else {
       if (!state.config.twelveKey) throw new Error("NO_TD_KEY");
       const crypto = p === "crypto";
@@ -629,6 +637,7 @@ async function loadHistory(symbol, range, priority = false) {
         ? `Limite da brapi atingido — o app tenta de novo sozinho em ${brapiPauseLeft()} min.`
         : "Limite da Twelve Data atingido — tente de novo em 1 minuto.",
       BRAPI_TOKEN: "A brapi recusou o token — confira nas configurações (⚙).",
+      FX_1D: "O gráfico do dia das moedas usa a chave grátis da Twelve Data (⚙). Sem ela, veja 1M ou 3M: cotação oficial de cada dia.", // [NOVO]
     }[e.message] || "Não consegui carregar o histórico.";
   }
   // erro: deixa tentar de novo em 1 min (ou quando a pausa da brapi acabar)
@@ -682,7 +691,7 @@ const live = {
 };
 
 function wsSymbols() {
-  const own = state.list.map((i) => i.symbol).filter((s) => providerOf(s) !== "b3");
+  const own = state.list.map((i) => i.symbol).filter((s) => providerOf(s) !== "b3" && providerOf(s) !== "fx"); // [ALTERADO] + fx
   return [...new Set([...own, ...live.remoteSubs])];
 }
 
@@ -763,10 +772,12 @@ function sendSub(symbol) {
 }
 
 function subscribe(symbol) {
+  if (providerOf(symbol) === "fx") return;            // [NOVO] moedas não passam pelo ao vivo da Finnhub
   if (live.leader) sendSub(symbol);
   else channel && channel.postMessage({ type: "sub", symbols: [symbol] });
 }
 function unsubscribe(symbol) {
+  if (providerOf(symbol) === "fx") return;            // [NOVO]
   // Só a líder fala com a Finnhub, e só cancela se nenhuma outra aba pediu o ativo
   if (live.leader && !live.remoteSubs.has(symbol) && state.ws && state.ws.readyState === WebSocket.OPEN)
     state.ws.send(JSON.stringify({ type: "unsubscribe", symbol }));
@@ -900,6 +911,7 @@ function badgeFor(symbol, r) {
   // [ALTERADO] sem chave não é erro: só falta configurar
   if (r.status === "err") return /chave/i.test(r.note) ? { text: "SEM CHAVE", cls: "" } : { text: "ERRO", cls: "err" };
   if (r.status === "delay") return { text: "B3 · ~30 MIN", cls: "delay" };
+  if (providerOf(symbol) === "fx") return fxBadge(r); // [NOVO] js/moedas.js
   if (r.status === "live" && isLive()) return { text: "AO VIVO", cls: "live" };
   if (r.status === "poll" || (r.status === "live" && providerOf(symbol) === "us"))
     return { text: "A CADA 15 S", cls: "delay" }; // [NOVO] plano B quando o ao vivo cai
@@ -948,7 +960,8 @@ function updateCard(symbol) {
     c.footL.textContent = r.note;
     c.footR.textContent = "";
   } else {
-    c.footL.textContent = r.lastTs ? `Último: ${fmtTime(r.lastTs)}` : "—";
+    c.footL.textContent = r.fxDate && r.status === "fxdaily" ? `Cotação de ${fxDay(r.fxDate)}` // [NOVO] câmbio oficial é por dia
+      : r.lastTs ? `Último: ${fmtTime(r.lastTs)}` : "—";
     c.footR.textContent = d != null ? `${d >= 0 ? "+" : "−"}${fmtPrice(Math.abs(d), symbol)}` : "";
   }
 
@@ -978,7 +991,7 @@ function lineColor(r) {
 
 function drawSpark(canvas, r) {
   const { ctx, w, h } = setupCanvas(canvas);
-  const pts = seriesFor(r, "1D"); // [ALTERADO] último pregão + ao vivo
+  const pts = seriesFor(r, r.sparkRange || "1D"); // [ALTERADO] último pregão + ao vivo (moedas sem chave: 1 mês)
   const pad = 3;
 
   if (pts.length < 2) {
@@ -1029,6 +1042,7 @@ function openDetail(symbol, name = "") {
   // Recarrega dados completos ao abrir
   if (p === "b3") loadB3(symbol);
   else if (p === "us") loadUS(symbol);
+  else if (p === "fx") loadFxAsset(symbol);          // [NOVO] js/moedas.js
   loadHistory(symbol, state.chartRange, true); // [NOVO] gráfico do período escolhido
 }
 
@@ -1095,22 +1109,25 @@ function updateDetail() {
     us: r.status === "live" ? "● Ao vivo pela Finnhub — cada negócio aparece na hora." : "Finnhub · aguardando o próximo negócio (o mercado dos EUA pode estar fechado).",
     crypto: r.status === "live" ? "● Ao vivo pela Finnhub (Binance) — 24h por dia." : "Aguardando negociações…",
     b3: "brapi · plano grátis com atraso de ~30 min. Atualiza a cada 2 min.",
+    fx: fxSourceText(r),                              // [NOVO] js/moedas.js
   }[provider];
   // [ALTERADO] Avisa quando o valor está convertido
   const from = currencyOf(symbol), to = targetCurrency(symbol);
   const fxNote = from !== to
     ? ` Convertido de ${from} para ${to} pelo câmbio de referência${state.fxDate ? ` de ${state.fxDate.split("-").reverse().join("/")}` : ""}.`
     : "";
-  $("#d-source").textContent = r.status === "err" ? `⚠ ${r.note}` : `${src} Último: ${fmtTime(r.lastTs)}.${fxNote}`;
+  const ultimo = r.status === "fxdaily" ? "" : ` Último: ${fmtTime(r.lastTs)}.`; // [NOVO] cotação diária já diz a data no texto
+  $("#d-source").textContent = r.status === "err" ? `⚠ ${r.note}` : `${src}${ultimo}${fxNote}`;
 
   // Estatísticas
-  const refLabel = provider === "crypto" ? "Preço 24h atrás" : "Fechamento anterior";
+  const refLabel = provider === "crypto" ? "Preço 24h atrás" : provider === "fx" ? "Cotação anterior" : "Fechamento anterior";
   const stats = [
     ["Abertura", fmtPrice(r.open, symbol)],
     [refLabel, fmtPrice(r.prevClose, symbol)],
     ["Máxima", fmtPrice(r.high, symbol)],
     ["Mínima", fmtPrice(r.low, symbol)],
   ];
+  if (provider === "fx") for (let i = stats.length - 1; i >= 0; i--) if (stats[i][1] === "—") stats.splice(i, 1); // [NOVO] câmbio oficial não tem abertura/máx/mín
   if (prof.marketCap) stats.push(["Valor de mercado", fmtBig(prof.marketCap, symbol)]);
   if (r.volume) stats.push(["Volume", fmtNum(r.volume, 0)]);
   $("#d-stats").innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
@@ -1178,13 +1195,17 @@ function drawDetailChart() {
   ctx.font = "11px JetBrains Mono, monospace";
   ctx.fillStyle = muted;
   ctx.textBaseline = "middle";
+  // [CORRIGIDO] casas decimais pelo tamanho do passo do eixo: o peso argentino (R$ 0,0035)
+  // mostrava "0,004 · 0,004 · 0,004", porque 3 casas não bastavam para ver a diferença
+  const passoEixo = Math.abs(convert(max, symbol) - convert(min, symbol)) / 3;
+  const casasEixo = (cv) => Math.min(8, Math.max(cv < 10 ? 3 : 2, passoEixo > 0 ? Math.ceil(-Math.log10(passoEixo)) + 1 : 0));
   for (let i = 0; i <= 3; i++) {
     const v = min + ((max - min) * i) / 3;
     const yy = y(v);
     ctx.strokeStyle = border; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
     const cv = convert(v, symbol); // [ALTERADO] eixo do gráfico na moeda escolhida
-    ctx.fillText(fmtNum(cv, cv < 10 ? 3 : 2), w - padR + 8, yy);
+    ctx.fillText(fmtNum(cv, casasEixo(cv)), w - padR + 8, yy);
   }
   // Rótulos de tempo (início e fim) — [ALTERADO] data no 1M/3M, hora no 1D
   ctx.textBaseline = "alphabetic";
@@ -1351,6 +1372,7 @@ function fetchInitial(symbol) {
   const p = providerOf(symbol);
   if (p === "us") return loadUS(symbol);
   if (p === "b3") return loadB3(symbol);
+  if (p === "fx") return loadFxAsset(symbol);        // [NOVO]
   return loadCryptoStats(symbol);
 }
 
@@ -1400,6 +1422,8 @@ async function runSearch(q) {
       }).catch(() => []) // [ALTERADO] a pausa no 429 agora é feita pela fila da brapi
     );
   }
+  // [NOVO] d) Moedas de outros países (Frankfurter: ~160 moedas + metais) — js/moedas.js
+  tasks.push(fxSearch(q).catch(() => []));
   // c) Criptos (lista local)
   tasks.push(Promise.resolve(
     CRYPTOS.filter((c) => c.name.toLowerCase().includes(ql) || c.symbol.toLowerCase().includes(ql))
@@ -1479,7 +1503,7 @@ async function loadResultQuotes(seq) {
     if (cached && Date.now() - cached.at < 60_000) { Object.assign(r, cached); return paintQuote(i, seq); }
 
     const p = providerOf(r.symbol);
-    if (p === "b3" || !state.config.finnhubKey) return; // B3 sem preço na lista: evita gastar a brapi
+    if (p === "b3" || p === "fx" || !state.config.finnhubKey) return; // B3 sem preço na lista: evita gastar a brapi (moedas já vêm com preço)
     r.loading = true; paintQuote(i, seq);
     try {
       const q = await finnhub("/quote", { symbol: r.symbol });
@@ -1669,6 +1693,11 @@ function startTimers() {
 
   // [NOVO] Câmbio a cada 1 hora
   state.timers.push(setInterval(loadFx, FX_REFRESH_MS));
+
+  // [NOVO] Moedas da lista: a cada 5 min com a Twelve Data, senão a cada 1 h (cotação oficial é diária)
+  state.timers.push(setInterval(() => {
+    state.list.filter((i) => providerOf(i.symbol) === "fx").forEach((i) => loadFxAsset(i.symbol));
+  }, state.config.twelveKey ? 5 * 60_000 : 60 * 60_000));
 }
 
 async function loadAll() {
@@ -1682,6 +1711,7 @@ async function loadAll() {
   // [NOVO] Mini-gráficos dos cards: último pregão (Twelve Data / ações de teste da brapi)
   for (const item of state.list) {
     const p = providerOf(item.symbol);
+    if (p === "fx") { loadHistory(item.symbol, state.config.twelveKey ? "1D" : "1M"); continue; } // [NOVO]
     if (p === "b3" ? BRAPI_TEST.includes(displaySymbol(item.symbol)) : state.config.twelveKey)
       loadHistory(item.symbol, "1D");
   }

@@ -143,6 +143,7 @@
           <button type="button" data-f="us">EUA</button>
           <button type="button" data-f="b3">B3</button>
           <button type="button" data-f="crypto">Cripto</button>
+          <button type="button" data-f="fx">Moedas</button> <!-- [NOVO] js/moedas.js -->
           <button type="button" data-f="pos">Na carteira</button>
         </div>
         <label class="sort-picker">
@@ -212,6 +213,7 @@
 
       <!-- [NOVO] seções preenchidas pelos arquivos da pasta js/ -->
       <section id="d-position" class="d-section"></section>   <!-- js/carteira.js -->
+      <section id="d-related" class="d-section"></section>    <!-- [NOVO] js/moedas.js: outras moedas -->
       <section id="d-db" class="d-section"></section>         <!-- [NOVO] js/banco.js: mínima e máxima de 7 dias -->
       <section id="d-alerts" class="d-section"></section>     <!-- js/alertas.js  -->
       <section id="d-metrics" class="d-section"></section>    <!-- js/noticias.js -->
@@ -802,6 +804,7 @@
   <script src="js/feedback.js"></script> <!-- [NOVO] usa APP_VERSION, openSettings e showTab; envia pelo Google Forms; GitHub como alternativa -->
   <script src="js/privacidade.js"></script>
   <script src="js/transferir.js"></script>
+  <script src="js/moedas.js"></script> <!-- [NOVO] moedas de outros países (Frankfurter + Twelve Data) -->
   <script src="js/banco.js"></script> <!-- [NOVO] SQLite no navegador; usa armResetButton, fmtPrice, currencyOf --> <!-- [NOVO] QR code entre aparelhos; usa collectBackupData, applyBackupData, loadQrLib --> <!-- [NOVO] usa armResetButton, openSettings e showTab -->
 </body>
 </html>

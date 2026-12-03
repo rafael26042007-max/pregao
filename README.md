@@ -111,6 +111,7 @@ O app instalado se atualiza sozinho: cada mudança publicada aparece na próxima
 - **Tema claro, escuro ou do sistema** (botão ☀/☾ no topo ou em Configurações).
 - **App instalável (PWA)**: botão **Baixar app**, ícone na tela inicial, abre sem a barra do navegador e até abre sem internet (os preços voltam quando a conexão volta).
 - **Modo aplicativo**: no app instalado, bloqueia F12, Ctrl+Shift+I, Ctrl+U e o botão direito. Desligue em ⚙ → Aparência quando for programar. Não é segurança: o DevTools ainda abre pelo menu ⋮ do navegador.
+- **Moedas de outros países**: pesquise **euro**, **iene**, **libra**, **peso argentino**, **ouro**… (cerca de 160 moedas e 4 metais) e adicione à lista como uma ação. A cotação oficial vem de bancos centrais pela **Frankfurter v2** (grátis, sem chave), com gráficos de 1M e 3M. Com a chave da Twelve Data, os pares principais atualizam a cada 5 min e ganham o gráfico do dia. A moeda segue o seletor do topo (EUR/BRL, EUR/USD…). Filtro **Moedas** e, no painel, **outras moedas** ao lado.
 - **Banco de dados (SQLite)**: cada preço que chega vira uma linha numa tabela SQLite **deste aparelho** (sem servidor), no máximo 1 por minuto por ativo, guardada por 30 dias. O painel da ação mostra a **mínima e a máxima dos últimos 7 dias**. Em ⚙ → Dados e backup dá para ver o tamanho, **baixar o arquivo `.sqlite`** (abre no DB Browser for SQLite) ou apagar o histórico. Todas as consultas usam parâmetros `?`, a proteção contra SQL injection.
 - **Passar para outro aparelho por QR code**: ⚙ → Dados e backup → **Mostrar QR code**. No outro aparelho, aponte a câmera normal do celular ou use **Ler QR code** (também no guia de primeiros passos). Se o aparelho não tem câmera (PC sem webcam), o Pregão percebe antes e ensina o caminho pelo **Enviar link**. Leva lista, carteira, alertas, preferências e, se marcado, as chaves, e o aparelho novo pula a configuração. Os dados vão depois do `#` no link (não passam pelo servidor), o código vale 10 minutos e o aparelho novo sempre pede confirmação, mostrando o que entra e o que sai. Se ele já tiver os mesmos dados, só avisa e não muda nada.
 - **Privacidade**: o Pregão não usa cookies nem rastreamento. Quem ainda não configurou a própria chave (visitante ou modo demonstração) vê um aviso dizendo isso **a cada visita**; quem já configurou vê uma vez só. Em ⚙ → **Privacidade** dá para ver o que fica guardado no aparelho, para onde vão os pedidos e **apagar os dados deste aparelho** (útil em computador compartilhado).
@@ -128,7 +129,7 @@ O app instalado se atualiza sozinho: cada mudança publicada aparece na próxima
 | **Finnhub** | Preço de EUA e cripto, busca, notícias, indicadores | **Tempo real** (WebSocket) | 60 pedidos/min · 1 conexão ao vivo por chave · 50 ativos ao vivo |
 | **brapi** | Ações da B3 (cotação, gráfico, indicadores) | ~30 min de atraso | Cota mensal + limite de chamadas simultâneas |
 | **Twelve Data** | Gráficos históricos de EUA e cripto | Ao abrir o gráfico | 8 pedidos/min · 800/dia |
-| **open.er-api / Frankfurter** | Câmbio | 1x por dia | Sem chave |
+| **open.er-api / Frankfurter** | Câmbio da conversão (1x por dia) e moedas de outros países (Frankfurter v2: ~160 moedas + metais, histórico de anos) | 1x por dia útil | Sem chave |
 | **Binance** | Variação de 24h das criptos e preço no modo demonstração | A cada 1 min (15 s na demonstração) | Sem chave |
 
 **Por que a B3 não é em tempo real?** A B3 cobra pela licença dos dados ao vivo. Nenhuma fonte gratuita entrega isso, e o app mostra o selo de atraso em vez de fingir que é ao vivo.
@@ -260,6 +261,7 @@ js/boas-vindas.js     → guia de primeiros passos e modo demonstração
 js/novidades.js       → histórico de versões (CHANGELOG) e janela "O que há de novo"
 js/feedback.js        → aba Feedback: envia pro Google Forms (fila sem internet) ou abre issue no GitHub
 .github/ISSUE_TEMPLATE/feedback.md → modelo que põe a etiqueta "feedback" nas issues do app
+js/moedas.js          → moedas de outros países (Frankfurter v2 sem chave + Twelve Data opcional)
 js/banco.js           → banco SQLite no navegador: guarda os preços (30 dias), mínima/máxima de 7 dias
 js/vendor/sql-wasm.*  → sql.js (SQLite em WebAssembly, MIT)
 js/transferir.js      → QR code para passar lista, carteira, alertas e chaves para outro aparelho
@@ -328,6 +330,7 @@ Pra criar um recurso novo, basta um arquivo em `js/` que use esses ganchos, mais
 
 | Versão | O que entrou |
 |---|---|
+| **5.0** | Moedas de outros países como ativos: ~160 moedas + metais (Frankfurter v2, sem chave), Twelve Data a cada 5 min, filtro Moedas, outras moedas no painel |
 | **4.0.100** | Correção/manutenção: no gerador de QR (`js/vendor/qrcode.js`), a tabela de posições de alinhamento virou uma conta (com a exceção da versão 32), testada contra a norma nas 40 versões |
 | **4.0** | Banco de dados SQLite no aparelho: histórico de preços (30 dias), mínima/máxima de 7 dias no painel, baixar .sqlite |
 | **3.0.100** | Correções: cada aparelho reconhece o próprio QR code/link · aba Chaves de API também traz dados por QR code |

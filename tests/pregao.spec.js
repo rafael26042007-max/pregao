@@ -775,3 +775,119 @@ test("QR (gerar): códigos feitos com a conta são lidos de verdade (versões 2 
   });
   expect(lidos).toEqual({ 2: true, 7: true, 14: true, 21: true, 32: true, 40: true });
 });
+
+// [NOVO] Moedas de outros países (js/moedas.js) — Frankfurter v2 + Twelve Data
+test("moedas: busca por nome em português, código e apelido", async ({ page }) => {
+  await setup(page);
+  await page.goto("/index.html");
+  for (const [busca, esperado, tag] of [["euro", "EUR/BRL", "Moeda"], ["peso argentino", "ARS/BRL", "Moeda"], ["jpy", "JPY/BRL", "Moeda"], ["ouro", "XAU/BRL", "Metal"], ["dolar", "USD/BRL", "Moeda"]]) {
+    await page.fill("#search-input", busca);
+    const linha = page.locator("#search-results li", { hasText: esperado }).first();
+    await expect(linha, busca).toBeVisible();
+    await expect(linha.locator(".r-tag")).toHaveText(tag);
+    await expect(linha.locator(".r-price")).toContainText("R$");       // já vem com a cotação de hoje
+  }
+  // Bitcoin da Frankfurter (tipo cripto) não entra como moeda; o real não aparece (é a base)
+  await page.fill("#search-input", "brazilian");
+  await expect(page.locator("#search-results li", { hasText: "BRL/BRL" })).toHaveCount(0);
+});
+
+test("moedas: card com bandeira, cotação oficial do dia e variação", async ({ page }) => {
+  await setup(page, { list: ["MSFT"] });
+  await page.goto("/index.html");
+  await page.fill("#search-input", "euro");
+  await page.locator("#search-results li", { hasText: "EUR/BRL" }).first().locator(".r-add").click();
+  const card = page.locator(".card", { hasText: "EUR/BRL" });
+  await expect(card).toBeVisible();
+  await expect(card.locator(".logo")).toHaveText("🇪🇺");
+  await expect(card.locator(".badge")).toHaveText("OFICIAL · DIA");
+  await expect(card.locator(".card-price")).toHaveText(/^R\$\s?6,2\d{1,2}$/);     // 6,07 × 1,028 ≈ 6,24 (4 casas no máx.)
+  await expect(card.locator(".change")).toContainText("+0,");
+  await expect(card.locator(".foot-l")).toHaveText(/^Cotação de \d\d\/\d\d$/);
+  // não tenta o ao vivo da Finnhub
+  expect(await page.evaluate(() => wsSymbols())).not.toContain("FX:EUR");
+  // filtro Moedas (fecha a busca antes: a lista de resultados fica por cima)
+  await page.keyboard.press("Escape");
+  await page.locator(".list-head, #list-filter").first().click({ position: { x: 2, y: 2 } }).catch(() => {});
+  await page.evaluate(() => { document.querySelector("#search-results").hidden = true; });
+  await page.click('#list-filter button[data-f="fx"]');
+  await expect(page.locator(".card:visible")).toHaveCount(1);
+});
+
+test("moedas: painel com fonte, gráfico de 1 mês e outras moedas", async ({ page }) => {
+  await setup(page, { list: ["FX:ARS"] });
+  await page.goto("/index.html");
+  await page.locator(".card", { hasText: "ARS/BRL" }).click();
+  await expect(page.locator("#d-symbol")).toHaveText("ARS/BRL");
+  await expect(page.locator("#d-name")).toHaveText("Peso argentino");
+  await expect(page.locator("#d-source")).toContainText("Cotação oficial de bancos centrais");
+  await expect(page.locator("#d-stats")).toContainText("Cotação anterior");
+  await expect(page.locator("#d-stats")).not.toContainText("Abertura");           // não existe no câmbio oficial
+  // 1D sem a chave da Twelve Data: explica e sugere 1M/3M
+  await page.click('#range-tabs button[data-r="1D"]');
+  await expect(page.locator("#d-chart-empty")).toContainText("Twelve Data");
+  await page.click('#range-tabs button[data-r="1M"]');
+  await expect(page.locator("#d-chart-empty")).toBeHidden();
+  expect(await page.evaluate(() => state.data["FX:ARS"].hist["1M"].pts.length)).toBeGreaterThan(20);
+  // outras moedas: 4 cartões com preço; clicar troca o painel
+  const rel = page.locator("#d-related .fx-card");
+  await expect(rel).toHaveCount(4);
+  await expect(rel.first().locator(".fx-p")).toContainText("R$");
+  await page.locator('#d-related [data-fx="EUR"]').click();
+  await expect(page.locator("#d-symbol")).toHaveText("EUR/BRL");
+});
+
+test("moedas: com a chave da Twelve Data, par principal fica a cada 5 min", async ({ page }) => {
+  await setup(page, { keys: { finnhubKey: "demo", twelveKey: "td" }, list: ["FX:EUR"] });
+  await page.goto("/index.html");
+  const card = page.locator(".card", { hasText: "EUR/BRL" });
+  await expect(card.locator(".badge")).toHaveText("A CADA 5 MIN", { timeout: 15000 });
+  await expect(card.locator(".card-price")).toHaveText(/^R\$\s?6,10/);
+  await card.click();
+  await expect(page.locator("#d-source")).toContainText("Twelve Data");
+  await expect(page.locator("#d-stats")).toContainText("Abertura");                // o mercado tem abertura/máx/mín
+});
+
+test("moedas: seguem a moeda escolhida no topo (EUR/USD)", async ({ page }) => {
+  await setup(page, { list: ["FX:EUR"], storage: { "pregao.currency": "USD" } });
+  await page.goto("/index.html");
+  const card = page.locator(".card", { hasText: "EUR/USD" });
+  await expect(card).toBeVisible();
+  await expect(card.locator(".card-price")).toContainText("US$");
+});
+
+test("moedas: carteira conta em unidades da moeda", async ({ page }) => {
+  await setup(page, { list: ["FX:EUR"], storage: { "pregao.portfolio": { "FX:EUR": { qty: 500, avg: 6 } } } });
+  await page.goto("/index.html");
+  const card = page.locator(".card", { hasText: "EUR/BRL" });
+  await expect(card.locator(".card-pos")).toContainText("500 EUR");           // linha da carteira no card
+  await card.click();
+  await expect(page.locator("#d-position")).toContainText("Valor atual");
+  await expect(page.locator("#d-position")).toContainText("Investido");
+});
+
+test("moedas: Frankfurter fora do ar não quebra o resto", async ({ page }) => {
+  await setup(page, { list: ["MSFT", "FX:EUR"], fxFails: true });
+  await page.goto("/index.html");
+  await expect(page.locator(".card", { hasText: "EUR" }).locator(".badge")).toHaveText("ERRO");
+  await expect(page.locator(".card", { hasText: "MSFT" }).locator(".card-price")).not.toHaveText("—");
+});
+
+test("moedas: nome certo sem nome salvo, eixo legível em valores pequenos e filtros numa linha", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await setup(page, { list: ["FX:ARS"] });
+  await page.goto("/index.html");
+  await expect(page.locator(".card .card-name")).toHaveText("Peso argentino");
+  // eixo: as 4 marcas precisam ser diferentes entre si
+  const marcas = await page.evaluate(() => {
+    const min = 0.003450, max = 0.003560, passo = (max - min) / 3;
+    const casas = Math.min(8, Math.max(3, Math.ceil(-Math.log10(passo)) + 1));
+    return [0, 1, 2, 3].map((i) => fmtNum(min + passo * i, casas));
+  });
+  expect(new Set(marcas).size).toBe(4);
+  // filtros: todos na mesma linha (rolando de lado se preciso)
+  const tops = await page.$$eval("#list-filter button", (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await ctx.close();
+});

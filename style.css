@@ -1026,3 +1026,24 @@ body.sheet-open { overflow: hidden; }
    ========================================================= */
 .d-tag { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted);
          border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+
+/* =========================================================
+   [NOVO] 11.7 Moedas de outros países (js/moedas.js)
+   ========================================================= */
+.fx-logo { font-size: 20px; line-height: 1; }
+#d-logo:not(:has(img)) { font-size: 22px; }
+.fx-rel { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.fx-card {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.fx-card:hover { border-color: var(--border-strong); }
+.fx-flag { grid-row: span 3; font-size: 22px; }
+.fx-card b { font-family: var(--mono, monospace); font-size: 13px; }
+.fx-p { font-size: 13px; color: var(--text-2); }
+.fx-card .change { justify-self: start; font-size: 12px; }
+/* [CORRIGIDO] com o filtro "Moedas" a fileira não cabia no celular e quebrava linha: agora rola de lado */
+#list-filter { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+#list-filter::-webkit-scrollbar { display: none; }
+#list-filter button { white-space: nowrap; flex-shrink: 0; }

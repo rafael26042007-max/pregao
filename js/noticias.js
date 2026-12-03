@@ -26,6 +26,7 @@ const newsCache = new Map();         // symbol → { items, at }
 async function getMetrics(symbol) {
   const p = providerOf(symbol);
   if (p === "b3") return state.data[symbol]?.metrics || null;
+  if (p === "fx") return null;                         // [NOVO] moeda não tem indicadores de empresa
   if (p !== "us" || !state.config.finnhubKey) return null;
 
   const hit = metricsCache.get(symbol);
@@ -53,7 +54,7 @@ function rangePos(m, price) {
 async function renderMetrics(symbol) {
   const box = $("#d-metrics");
   box.innerHTML = "";
-  if (providerOf(symbol) === "crypto") return;
+  if (providerOf(symbol) === "crypto" || providerOf(symbol) === "fx") return; // [ALTERADO] + moedas
   const m = await getMetrics(symbol);
   if (state.detail !== symbol) return;                 // fechou ou trocou de ativo
   if (!m) return;
@@ -93,7 +94,7 @@ function isoDay(ms) { return new Date(ms).toISOString().slice(0, 10); }
 
 async function getNews(symbol) {
   const p = providerOf(symbol);
-  if (p === "b3" || !state.config.finnhubKey) return null;
+  if (p === "b3" || p === "fx" || !state.config.finnhubKey) return null; // [ALTERADO] + moedas
   const hit = newsCache.get(symbol);
   if (hit && Date.now() - hit.at < NEWS_TTL) return hit.items;
   try {
@@ -121,6 +122,7 @@ function timeAgo(ms) {
 async function renderNews(symbol) {
   const box = $("#d-news");
   const p = providerOf(symbol);
+  if (p === "fx") { box.innerHTML = ""; return; }      // [NOVO] moedas: sem notícias por enquanto
   if (p === "b3") {
     box.innerHTML = `<h4>Notícias</h4><p class="d-note">A fonte gratuita (Finnhub) só tem notícias de empresas dos EUA e de cripto.</p>`;
     return;

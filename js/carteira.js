@@ -58,7 +58,9 @@ function signedPct(v) {
 }
 const cls = (v) => (v > 0 ? "txt-up" : v < 0 ? "txt-down" : "muted");
 function fmtQty(q, symbol) {
-  const unit = providerOf(symbol) === "crypto" ? displaySymbol(symbol).split("/")[0] : (q === 1 ? "ação" : "ações");
+  const unit = providerOf(symbol) === "crypto" ? displaySymbol(symbol).split("/")[0]
+    : providerOf(symbol) === "fx" ? symbol.slice(3)    // [NOVO] ex.: 500 EUR
+    : (q === 1 ? "ação" : "ações");
   return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 8 }).format(q)} ${unit}`;
 }
 
@@ -132,7 +134,7 @@ function renderPositionSection(symbol) {
     <h4>Minha posição ${positionOf(symbol) ? `<button class="link-btn x" id="pos-clear" title="Apagar posição">apagar</button>` : ""}</h4>
     <form class="d-form" id="pos-form">
       <label>Quantidade
-        <input id="pos-qty" type="number" step="any" min="0" value="${p.qty ?? ""}" placeholder="${providerOf(symbol) === "crypto" ? "0,05" : "100"}" />
+        <input id="pos-qty" type="number" step="any" min="0" value="${p.qty ?? ""}" placeholder="${providerOf(symbol) === "crypto" ? "0,05" : providerOf(symbol) === "fx" ? "500" : "100"}" />
       </label>
       <label>Preço médio (${cur})
         <input id="pos-avg" type="number" step="any" min="0" value="${p.avg ?? ""}" placeholder="${state.data[symbol]?.price?.toFixed(2) ?? "0,00"}" />
